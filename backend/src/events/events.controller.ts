@@ -1,29 +1,41 @@
-import { Controller, Get, Post, Param, Query, Body, HttpCode, HttpStatus, UseInterceptors, ParseIntPipe } from '@nestjs/common';
+import {
+  Controller, Get, Post, Patch, Delete, Param, Query, Body, HttpCode, HttpStatus,
+  UseInterceptors, UseGuards, ParseIntPipe,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
+import { UpdateEventDto } from './dto/update-event.dto';
+import { CreateSessionDto } from './dto/create-session.dto';
 import { FindEventsQueryDto } from './dto/find-events-query.dto';
 import { TimingInterceptor } from '../common/timing/timing.interceptor';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { AuthUser } from '../auth/strategies/jwt.strategy';
+import { CheckPolicy } from './policy/check-policy.decorator';
+import { CurrentEvent } from './policy/current-event.decorator';
+import { EventPolicyGuard } from './policy/event-policy.guard';
+import type { CampusEvent } from './interface/events.model';
 
 @ApiTags('events')
 @ApiBearerAuth()
 @UseInterceptors(TimingInterceptor)
+@UseGuards(EventPolicyGuard) // runs after the global JwtAuthGuard + RolesGuard
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all events (with optional filters)' })
-  @ApiResponse({ status: 200, description: 'Successfully retrieved list of events.' })
-  findAll(@Query() query: FindEventsQueryDto) {
-    return this.eventsService.findAll(query);
+  @ApiOperation({ summary: 'List events the caller is allowed to see' })
+  @ApiResponse({ status: 200, description: 'Students: published only. Organizers: published + own. Admin: all.' })
+  findAll(@Query() query: FindEventsQueryDto, @CurrentUser() user: AuthUser) {
+    return this.eventsService.findAll(query, user);
   }
 
   @Get('upcoming')
-  @ApiOperation({ summary: 'Get all upcoming events' })
-  @ApiResponse({ status: 200, description: 'Successfully retrieved upcoming events.' })
-  findUpcoming() {
-    return this.eventsService.findUpcoming();
+  @ApiOperation({ summary: 'Upcoming events the caller is allowed to see' })
+  findUpcoming(@CurrentUser() user: AuthUser) {
+    return this.eventsService.findUpcoming(user);
   }
 
   @Get('example')
@@ -33,43 +45,78 @@ export class EventsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get a specific event by ID' })
-  @ApiParam({ name: 'id', description: 'The unique identifier of the event', type: 'string' })
-  @ApiResponse({ status: 200, description: 'Successfully retrieved the event.' })
-  @ApiResponse({ status: 404, description: 'Event not found.' })
-  findOne(@Param('id') id: string) {
-    return this.eventsService.findOne(id);
+  @CheckPolicy('read')
+  @ApiOperation({ summary: 'Get one event (404 if it is hidden from you)' })
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiResponse({ status: 404, description: 'Not found, or not visible to the caller.' })
+  findOne(@CurrentEvent() event: CampusEvent) {
+    return event;
   }
 
   @Get(':id/sessions')
-  @ApiOperation({ summary: 'Get all sessions for a specific event' })
-  @ApiParam({ name: 'id', description: 'The unique identifier of the event', type: 'string' })
-  @ApiResponse({ status: 200, description: 'Successfully retrieved sessions for the event.' })
-  @ApiResponse({ status: 404, description: 'Event not found.' })
-  findSessions(@Param('id') id: string) {
-    return this.eventsService.findSessions(id);
+  @CheckPolicy('read')
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiOperation({ summary: 'List sessions of a visible event' })
+  findSessions(@CurrentEvent() event: CampusEvent) {
+    return this.eventsService.findSessions(event.id);
   }
 
   @Get(':id/sessions/:sessionId')
-  @ApiOperation({ summary: 'Get a specific session by ID within an event' })
-  @ApiParam({ name: 'id', description: 'The unique identifier of the event', type: 'string' })
-  @ApiParam({ name: 'sessionId', description: 'The unique identifier of the session', type: 'string' })
-  @ApiResponse({ status: 200, description: 'Successfully retrieved the session.' })
-  @ApiResponse({ status: 404, description: 'Event or session not found.' })
-  findSessionById(
-    @Param('id') id: string,
-    @Param('sessionId') sessionId: string,
-  ) {
-    return this.eventsService.findSessionById(id, sessionId);
+  @CheckPolicy('read')
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiParam({ name: 'sessionId', type: 'string' })
+  @ApiOperation({ summary: 'Get one session of a visible event' })
+  findSessionById(@CurrentEvent() event: CampusEvent, @Param('sessionId') sessionId: string) {
+    return this.eventsService.findSessionById(event.id, sessionId);
   }
 
   @Post()
+  @Roles('organizer', 'admin')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a new event' })
-  @ApiResponse({ status: 201, description: 'The event has been successfully created.' })
-  @ApiResponse({ status: 400, description: 'Bad Request - validation failed on DTO properties.' })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token.' })
-  create(@Body() createEventDto: CreateEventDto) {
-    return this.eventsService.create(createEventDto);
+  @ApiOperation({ summary: 'Create an event (organizer/admin). The caller becomes the owner.' })
+  @ApiResponse({ status: 403, description: 'Caller is not an organizer or admin.' })
+  create(@Body() dto: CreateEventDto, @CurrentUser() user: AuthUser) {
+    return this.eventsService.create(dto, user);
+  }
+
+  @Patch(':id')
+  @Roles('organizer', 'admin')
+  @CheckPolicy('update')
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiOperation({ summary: 'Update an event (owner organizer or admin)' })
+  @ApiResponse({ status: 403, description: 'Visible to you, but not yours to change.' })
+  update(@Param('id') id: string, @Body() dto: UpdateEventDto) {
+    return this.eventsService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @Roles('organizer', 'admin')
+  @CheckPolicy('delete')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiOperation({ summary: 'Delete an event (owner organizer or admin)' })
+  remove(@Param('id') id: string) {
+    this.eventsService.remove(id);
+  }
+
+  @Post(':id/sessions')
+  @Roles('organizer', 'admin')
+  @CheckPolicy('manageSessions')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiOperation({ summary: 'Add a session to an event (owner organizer or admin)' })
+  createSession(@Param('id') id: string, @Body() dto: CreateSessionDto) {
+    return this.eventsService.createSession(id, dto);
+  }
+
+  @Delete(':id/sessions/:sessionId')
+  @Roles('organizer', 'admin')
+  @CheckPolicy('manageSessions')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'id', type: 'string' })
+  @ApiParam({ name: 'sessionId', type: 'string' })
+  @ApiOperation({ summary: 'Remove a session (owner organizer or admin)' })
+  removeSession(@Param('id') id: string, @Param('sessionId') sessionId: string) {
+    this.eventsService.removeSession(id, sessionId);
   }
 }
