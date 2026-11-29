@@ -1,4 +1,3 @@
-
 export interface Session {
   id: string;
   eventId: string;
@@ -10,10 +9,11 @@ export interface Session {
 
 export interface CampusEvent {
   id: string;
+  ownerId: string; 
   title: string;
   description: string;
   location: string;
-  eventDate: string; 
+  eventDate: string;
   category: string;
   isPublished: boolean;
 }
