@@ -20,7 +20,7 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { AuthUser } from './strategies/jwt.strategy';
-
+import { Throttle } from '@nestjs/throttler';
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
@@ -37,11 +37,13 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and receive access + refresh tokens' })
   @ApiResponse({ status: 200, description: 'Token pair returned.' })
   @ApiResponse({ status: 401, description: 'Invalid email or password.' })
+   
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
   }
