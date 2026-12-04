@@ -9,11 +9,12 @@ export interface Session {
 
 export interface CampusEvent {
   id: string;
-  ownerId: string; 
+  organizerId: string;
   title: string;
   description: string;
   location: string;
   eventDate: string;
   category: string;
   isPublished: boolean;
+  posterFile?: string;
 }
