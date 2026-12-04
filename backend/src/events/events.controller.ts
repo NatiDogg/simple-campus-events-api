@@ -12,9 +12,7 @@ import { TimingInterceptor } from '../common/timing/timing.interceptor';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/strategies/jwt.strategy';
-import { CheckPolicy } from './policy/check-policy.decorator';
-import { CurrentEvent } from './policy/current-event.decorator';
-import { EventPolicyGuard } from './policy/event-policy.guard';
+
 import type { CampusEvent } from './interface/events.model';
 
 @ApiTags('events')

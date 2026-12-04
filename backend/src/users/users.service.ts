@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as argon2 from 'argon2';
 
-export const ROLES = ['student', 'organizer', 'admin'] as const;
+export const ROLES = ['STUDENT', 'ORGANIZER', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface User {
@@ -21,12 +21,11 @@ export const toSafeUser = (u: User): SafeUser => ({
   roles: u.roles,
 });
 
-
 const SEED_USERS: { id: string; email: string; password: string; roles: Role[] }[] = [
-  { id: 'admin-1', email: 'admin@campus.edu', password: 'Admin12345', roles: ['admin'] },
-  { id: 'org-1', email: 'organizer1@campus.edu', password: 'Organizer123', roles: ['organizer'] },
-  { id: 'org-2', email: 'organizer2@campus.edu', password: 'Organizer123', roles: ['organizer'] },
-  { id: 'stu-1', email: 'student1@campus.edu', password: 'Student1234', roles: ['student'] },
+  { id: 'user-1', email: 'admin@campus.edu', password: 'Admin12345', roles: ['ADMIN'] },
+  { id: 'user-10', email: 'organizer1@campus.edu', password: 'Organizer123', roles: ['ORGANIZER'] },
+  { id: 'user-20', email: 'organizer2@campus.edu', password: 'Organizer123', roles: ['ORGANIZER'] },
+  { id: 'user-30', email: 'student1@campus.edu', password: 'Student1234', roles: ['STUDENT'] },
 ];
 
 @Injectable()
@@ -59,7 +58,7 @@ export class UsersService implements OnModuleInit {
       id: randomUUID(),
       email: email.toLowerCase(),
       passwordHash,
-      roles: ['student'], 
+      roles: ['STUDENT'],
       refreshHash: null,
     };
     this.users.push(user);
